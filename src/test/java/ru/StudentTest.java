@@ -1,185 +1,128 @@
 package ru;
 
-import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
 import static org.junit.jupiter.api.Assertions.*;
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.*;
 
-import java.util.List;
-
+@ExtendWith(MockitoExtension.class)
 class StudentTest {
 
     private Student student;
 
+    @Mock
+    private GradeCheckService mockGradeCheckService;
+
     @BeforeEach
     void setUp() {
-        student = new Student("Иван Петров");
+        //Используем конструктор с внедрением сервиса для проверки оценок
+        student = new Student("Иван Петров", mockGradeCheckService);
     }
 
-    // Тест на инкапсуляцию (нельзя изменить оценки через getter)
+    //Тест - оценка в пределах корректности добавляемой оценки (сервис возвращает true)
     @Test
-    void testEncapsulationWhenModifyingReturnedGrades() {
+    void testAddValidGradeWhenServiceReturnsTrue() {
+        //для оценки 5 возвращаем true
+        when(mockGradeCheckService.isValidGrade(5)).thenReturn(true);
 
-        student.addGrade(5);
-        student.addGrade(4);
+        student.addGradeWithService(5);
 
-        //List<Integer> grades = List.of(4, 5);
-        List<Integer> grades = student.getGrades();
+        //проверим, что оценка добавлена
+        assertEquals(1, student.getGrades().size());
+        assertEquals(5, student.getGrades().get(0)); //++
 
-        //попытка изменить список должна вызвать исключение
-        assertThrows(UnsupportedOperationException.class, () -> {
-            grades.add(3); // Не должно сработать
+        // Проверяем, что метод сервиса был вызван ровно один раз с аргументом 5
+        verify(mockGradeCheckService, times(1)).isValidGrade(5);
+    }
+
+    //Тест - отклонение оценки в пределах корректности добавляемой оценки (сервис возвращает false)
+    @Test
+    void testAddInvalidGradeWhenServiceReturnsFalse() {
+        //для оценки 6 возвращаем false
+        when(mockGradeCheckService.isValidGrade(6)).thenReturn(false);
+
+        //проверим, что исключение выбрасывается
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class, () -> {
+            student.addGradeWithService(6);
         });
 
-        //проверим, что оригинальный список не изменился
-        assertEquals(2, student.getGrades().size());
+        assertEquals("6 is wrong grade", exception.getMessage());
 
-        /*Assertions.assertThrows(UnsupportedOperationException.class, () -> { stud.addGrade(grades.get(0));});*/
-    }
-
-    // Тест на инкапсуляцию (изменения в полученном списке не повлияют на оригинал)
-    @Test
-    void testEncapsulationWithGradesCopy() {
-        //List<Integer> grades = List.of(4, 5);
-        student.addGrade(5);
-        student.addGrade(4);
-
-        List<Integer> gradesCopy = student.getGrades();
-        gradesCopy.add(3); // ИЗМЕНИМ копию
-
-        //оригинальный список не должен измениться
-        assertEquals(2, student.getGrades().size());
-        assertEquals(3, gradesCopy.size()); //копия изменилась
-    }
-
-    // Тест конструктора
-    @Test
-    void testConstructor() {
-        assertEquals("Иван Петров", student.getName());
+        //проверим, что список оценок остался пустым
         assertTrue(student.getGrades().isEmpty());
+
+        //проверим, что метод сервиса был вызван ровно один раз с аргументом 6
+        verify(mockGradeCheckService, times(1)).isValidGrade(6);
     }
 
-    // Тест setName и getName
+    // Тест - несколько вызовов сервиса с разными оценками
     @Test
-    void testSetAndGetName() {
-        student.setName("Мария Сидорова");
-        assertEquals("Мария Сидорова", student.getName());
+    void testMultipleGradeAdditionsWithService() {
+        //настроим заглушку для разных оценок
+        when(mockGradeCheckService.isValidGrade(5)).thenReturn(true);
+        when(mockGradeCheckService.isValidGrade(4)).thenReturn(true);
+        when(mockGradeCheckService.isValidGrade(1)).thenReturn(false);
+
+        //добавим корректные оценки
+        student.addGradeWithService(5);
+        student.addGradeWithService(4);
+
+        //пробуем добавить некорректную оценку (!оценка)
+        assertThrows(IllegalArgumentException.class, () -> student.addGradeWithService(1));
+
+        //проверим результат
+        assertEquals(2, student.getGrades().size());
+        assertTrue(student.getGrades().contains(5));
+        assertTrue(student.getGrades().contains(4));
+
+        //проверим вызовы сервиса
+        verify(mockGradeCheckService, times(1)).isValidGrade(5);
+        verify(mockGradeCheckService, times(1)).isValidGrade(4);
+        verify(mockGradeCheckService, times(1)).isValidGrade(1);
+        verify(mockGradeCheckService, times(3)).isValidGrade(anyInt());
     }
 
-    // Тест добавления корректных оценок
+    // Тест - граничных значений с заглушкой
     @Test
-    void testAddValidGrade() {
-        student.addGrade(2);
-        student.addGrade(3);
-        student.addGrade(4);
-        student.addGrade(5);
+    void testBoundaryValuesWithService() {
+        //проверим минимально дрпустимую оценку
+        when(mockGradeCheckService.isValidGrade(2)).thenReturn(true);
+        student.addGradeWithService(2);
 
-        //List<Integer> grades = List.of(2,3,4,5);
-        List<Integer> grades = student.getGrades();
-        assertEquals(4, grades.size());
-        assertTrue(grades.contains(2));
-        assertTrue(grades.contains(3));
-        assertTrue(grades.contains(4));
-        assertTrue(grades.contains(5));
+        //проверим максимально дрпустимую оценку
+        when(mockGradeCheckService.isValidGrade(5)).thenReturn(true);
+        student.addGradeWithService(5);
+
+        //проверим оценку ниже минимума
+        when(mockGradeCheckService.isValidGrade(1)).thenReturn(false);
+        assertThrows(IllegalArgumentException.class, () -> student.addGradeWithService(1));
+
+        //проверим оценку ниже максимума
+        when(mockGradeCheckService.isValidGrade(6)).thenReturn(false);
+        assertThrows(IllegalArgumentException.class, () -> student.addGradeWithService(6));
+
+        assertEquals(2, student.getGrades().size());
     }
 
-    // Тест добавления некорректных оценок
+    // Тест - проверка, что сервис вызывается с правильными параметрами
     @Test
-    void testAddInvalidGrade() {
-        // Оценка меньше 2 (grade < 2)
-        assertThrows(IllegalArgumentException.class, () -> {
-            student.addGrade(1);
-        });
+    void testServiceCalledWithCorrectParameters() {
+        when(mockGradeCheckService.isValidGrade(anyInt())).thenReturn(true);
 
-        // Оценка больше 5 (grade > 5)
-        assertThrows(IllegalArgumentException.class, () -> {
-            student.addGrade(6);
-        });
+        student.addGradeWithService(3);
+        student.addGradeWithService(4);
 
-        // Оценка 0
-        assertThrows(IllegalArgumentException.class, () -> {
-            student.addGrade(0);
-        });
+        //проверим, что сервис вызван с конкретными значениями
+        verify(mockGradeCheckService).isValidGrade(3);
+        verify(mockGradeCheckService).isValidGrade(4);
 
-        // Проверяем, что список остался пустым
-        assertTrue(student.getGrades().isEmpty());
-    }
-
-    // Тест метода equals
-    @Test
-    void testEquals() {
-        Student student1 = new Student("Иван");
-        student1.addGrade(5);
-
-        Student student2 = new Student("Иван");
-        student2.addGrade(5);
-
-        Student student3 = new Student("Петр");
-        student3.addGrade(5);
-
-        Student student4 = new Student("Иван");
-        student4.addGrade(4);
-
-        // Рефлексивность ((=) рефлексивно самому себе (a=a))
-        assertEquals(student1, student1);
-
-        // Симметричность (отношения одного элемента к другому следует и обратное отношение)
-        assertEquals(student1, student2);
-        assertEquals(student2, student1);
-
-        // Разные имена
-        assertNotEquals(student1, student3);
-
-        // Разные оценки
-        assertNotEquals(student1, student4);
-
-        // Сравнение с null
-        assertNotEquals(student1, null);
-
-        // Сравнение с объектом другого класса
-        assertNotEquals(student1, "не студент");
-    }
-
-    // Тест метода hashCode
-    @Test
-    void testHashCode() {
-        Student student1 = new Student("Иван");
-        student1.addGrade(5);
-
-        Student student2 = new Student("Иван");
-        student2.addGrade(5);
-
-        //равные объекты должны иметь равные хэш-коды (Expected 419737406 == Actual 419737406)
-        assertEquals(student1.hashCode(), student2.hashCode());
-    }
-
-    // Тест метода toString
-    @Test
-    void testToString() {
-        Student student = new Student("Тест");
-        student.addGrade(5);
-        student.addGrade(4);
-
-        String result = student.toString();
-        assertTrue(result.contains("Тест"));
-        assertTrue(result.contains("grades="));
-        assertTrue(result.contains("5"));
-        assertTrue(result.contains("4"));
-    }
-
-    // Тест на неизменяемость списка оценок при использовании unmodifiableList
-    @Test
-    void testUnmodifiableListBehavior() {
-        student.addGrade(5);
-        student.addGrade(4);
-
-        List<Integer> unmodifiableGrades = student.getGrades();
-
-        // Все операции модификации должны бросать исключение
-        assertThrows(UnsupportedOperationException.class, () -> unmodifiableGrades.add(3));
-        assertThrows(UnsupportedOperationException.class, () -> unmodifiableGrades.remove(0));
-        assertThrows(UnsupportedOperationException.class, () -> unmodifiableGrades.set(0, 3));
-        assertThrows(UnsupportedOperationException.class, () -> unmodifiableGrades.clear());
+        //проверим, что не было вызовов с другими значениями
+        verify(mockGradeCheckService, never()).isValidGrade(1);
+        verify(mockGradeCheckService, never()).isValidGrade(6);
     }
 }
